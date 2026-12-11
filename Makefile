@@ -1,10 +1,17 @@
 export ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
-export HOST GROUP PLAYBOOK ANSIBLE_ARGS ACTION ENV RELEASE APP_VERSION RELEASE_TIMEOUT KUBE_USER MODULE
+export TOOL HOST GROUP PLAYBOOK ANSIBLE_ARGS ACTION ENV RELEASE APP_VERSION RELEASE_TIMEOUT KUBE_USER MODULE
 SCRIPTS := $(ROOT)/common/scripts/make
 
-# Список задач и параметров (задача по умолчанию)
+# Меню: инструмент → действие → параметры (задача по умолчанию).
+#                                          TOOL=ansible|k8s|terraform ACTION=...
+menu:
+	@$(SCRIPTS)/menu.sh
+
+# Список задач и параметров
 help:
 	@$(SCRIPTS)/help.sh
+
+# Задачи ниже — то же, что пункты меню, напрямую (для CI и скриптов)
 
 # Секреты ansible-хоста.                 HOST=k3s
 edit-ansible-secrets:
@@ -28,4 +35,4 @@ do-k3s:
 do-terraform:
 	@$(SCRIPTS)/do-terraform.sh
 
-.PHONY: help edit-ansible-secrets edit-k3s-secrets run-ansible-playbook do-k3s do-terraform
+.PHONY: menu help edit-ansible-secrets edit-k3s-secrets run-ansible-playbook do-k3s do-terraform
