@@ -1,3 +1,21 @@
 - name: Set hostname
   hostname:
     name: "{{ hostname }}"
+  when: ansible_os_family != 'OpenWrt'
+
+# На OpenWrt hostname живёт в UCI (system.@system[0].hostname): модуль hostname
+# его не знает, а после перезагрузки система берёт имя из UCI
+- name: Set hostname (OpenWrt)
+  ansible.builtin.shell: |
+    [ "$(uci -q get system.@system[0].hostname)" = "{{ hostname }}" ] && exit 0
+    echo CHANGED
+    {% if not ansible_check_mode %}
+    uci set system.@system[0].hostname='{{ hostname }}'
+    uci commit system
+    /etc/init.d/system reload
+    {% endif %}
+  register: hostname_openwrt
+  changed_when: "'CHANGED' in hostname_openwrt.stdout"
+  # Скрипт сам не меняет ничего в check mode — запускаем, чтобы увидеть changed
+  check_mode: false
+  when: ansible_os_family == 'OpenWrt'
