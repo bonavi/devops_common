@@ -1,2 +1,5 @@
 # SSH port used by the sshd hardening drop-in
 ssh_port: 2002
+
+# OpenWrt: интерфейс UCI, на котором слушает dropbear (вход только из LAN)
+ssh_openwrt_interface: lan

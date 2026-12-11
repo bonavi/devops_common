@@ -1,0 +1,34 @@
+# OpenWrt: SSH-сервер — dropbear, настройки в UCI (/etc/config/dropbear).
+# Аналог drop-in для sshd: порт, без паролей, без входа root, только из LAN.
+# Аппаратные ключи (sk-ecdsa) dropbear понимает с 2022.82
+- name: Configure dropbear
+  ansible.builtin.shell: |
+    changed=0
+    set_opt() {
+      [ "$(uci -q get dropbear.@dropbear[0].$1)" = "$2" ] && return
+      changed=1
+      {% if not ansible_check_mode %}uci set dropbear.@dropbear[0].$1="$2"{% else %}:{% endif %}
+
+    }
+    set_opt Port '{{ ssh_port }}'
+    set_opt PasswordAuth 'off'
+    set_opt RootPasswordAuth 'off'
+    set_opt RootLogin '0'
+    set_opt Interface '{{ ssh_openwrt_interface }}'
+    [ $changed = 1 ] || exit 0
+    echo CHANGED
+    {% if not ansible_check_mode %}uci commit dropbear{% endif %}
+
+  register: ssh_hardening_dropbear
+  changed_when: "'CHANGED' in ssh_hardening_dropbear.stdout"
+  check_mode: false
+
+# Перезапуск не рвёт уже открытые сессии: они — отдельные процессы dropbear
+- name: Restart dropbear
+  ansible.builtin.command: /etc/init.d/dropbear restart
+  when: ssh_hardening_dropbear is changed and not ansible_check_mode
+
+- name: Keep dropbear settings across firmware upgrades
+  ansible.builtin.lineinfile:
+    path: /etc/sysupgrade.conf
+    line: /etc/config/dropbear

@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
 # Справка по задачам: без параметров каждая показывает меню, любой пункт можно задать переменной
 cat <<'HELP'
-Задачи (без параметров — меню):
+Главное меню — просто make: инструмент → действие → параметры.
+
+  make                        меню                           TOOL=ansible|k8s|terraform
+                              ansible: ACTION=playbook|secrets
+                              k8s:     ACTION=apply|sync|diff|template|destroy|restore-db|kubeconfig|secrets
+                              terraform: MODULE=<модуль> ACTION=plan|apply|import
+
+Те же задачи напрямую (без параметров — меню задачи):
 
   make edit-ansible-secrets   секреты ansible-хоста          HOST=k3s
   make edit-k3s-secrets       секреты окружения k3s (SOPS)   ENV=prod|dev

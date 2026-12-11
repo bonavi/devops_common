@@ -1,9 +1,46 @@
+# OpenWrt: useradd/groupadd из BusyBox модуль user не понимает — ставим shadow-утилиты.
+# Группы sudo на OpenWrt нет: создаём её и разрешаем sudo по ней, как в Debian
+- name: Prepare user management (OpenWrt)
+  when: ansible_os_family == 'OpenWrt'
+  block:
+    - name: Install shadow utilities and sudo
+      community.general.opkg:
+        name: shadow-useradd,shadow-usermod,shadow-groupadd,shadow-groupmod,sudo
+        state: present
+
+    - name: Ensure sudo group exists
+      ansible.builtin.group:
+        name: sudo
+        state: present
+
+    - name: Allow sudo group to use sudo
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/00-sudo-group
+        content: "%sudo ALL=(ALL:ALL) ALL\n"
+        mode: '0440'
+        validate: visudo -cf %s
+
+    # Без этого обновление прошивки с «сохранить настройки» теряет пользователей и ключи
+    - name: Keep users across firmware upgrades
+      ansible.builtin.lineinfile:
+        path: /etc/sysupgrade.conf
+        line: "{{ item }}"
+      loop:
+        - /etc/passwd
+        - /etc/shadow
+        - /etc/group
+        - /etc/sudoers.d/
+        - /home/
+
 - name: Create users
   user:
     name: "{{ item.name }}"
     create_home: yes
-    password: "{{ item.password | password_hash('sha512') }}"
-    shell: /bin/bash
+    # Соль постоянная (из имени и хоста): со случайной солью хеш новый на каждом
+    # прогоне и задача всегда changed — --check никогда не бывает пустым
+    password: "{{ item.password | password_hash('sha512', ((item.name ~ inventory_hostname) | hash('sha256'))[:16]) }}"
+    # На OpenWrt bash нет, системный shell — ash из BusyBox
+    shell: "{{ '/bin/ash' if ansible_os_family == 'OpenWrt' else '/bin/bash' }}"
     state: present
     groups: "{{ item.groups | default([]) }}"
   loop: "{{ users }}"
@@ -12,6 +49,22 @@
     label: "{{ item.name }}"
   # Аргументы модуля содержат хеш пароля — не показываем их даже при ошибке
   no_log: true
+
+# OpenWrt: /home нет, и домашний каталог мог появиться не от useradd, а от
+# authorized_key (запущенного root) — тогда он принадлежит root, и Ansible под
+# этим пользователем не может создать ~/.ansible/tmp
+- name: Ensure home directory belongs to user (OpenWrt)
+  ansible.builtin.file:
+    path: "/home/{{ item.name }}"
+    state: directory
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: '0750'
+  loop: "{{ users }}"
+  # В выводе только имя пользователя: item содержит пароль
+  loop_control:
+    label: "{{ item.name }}"
+  when: ansible_os_family == 'OpenWrt'
 
 - name: Add SSH public key for each user
   ansible.builtin.authorized_key:
@@ -23,6 +76,28 @@
   loop_control:
     label: "{{ item.name }}"
   when: item.ssh_key_pub is defined and item.ssh_key_pub | length > 0
+
+# OpenWrt: модуль user отвечает ok, но в группы не добавляет (на роутере
+# bonavi оказался без sudo) — членство в группах выставляем явно
+- name: Add users to groups (OpenWrt)
+  ansible.builtin.shell: |
+    missing=""
+    for g in {{ item.groups | default([]) | join(' ') }}; do
+      id -nG {{ item.name }} | tr ' ' '\n' | grep -qx "$g" || missing="$missing $g"
+    done
+    [ -z "$missing" ] && exit 0
+    echo "CHANGED:$missing"
+    {% if not ansible_check_mode %}
+    for g in $missing; do usermod -aG "$g" {{ item.name }}; done
+    {% endif %}
+  loop: "{{ users }}"
+  # В выводе только имя пользователя: item содержит пароль
+  loop_control:
+    label: "{{ item.name }}"
+  register: users_openwrt_groups
+  changed_when: "'CHANGED' in users_openwrt_groups.stdout"
+  check_mode: false
+  when: ansible_os_family == 'OpenWrt' and item.groups | default([]) | length > 0
 
 - name: Configure sudoers for user
   copy:
