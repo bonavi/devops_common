@@ -6,17 +6,27 @@ on:
       image_name:
         required: true
         type: string
+      # Для deploy_method: none не нужны
       make_command:
-        required: true
+        required: false
         type: string
+        default: ''
       devops_repository:
-        required: true
+        required: false
         type: string
-      # Механизм деплоя: helmfile (k8s) или ansible (docker compose на серверах)
+        default: ''
+      # Механизм деплоя: helmfile (k8s), ansible (docker compose на серверах)
+      # или none — только собрать и запушить образ, выкатка руками (без деплоя и уведомлений)
       deploy_method:
         required: false
         type: string
         default: 'helmfile'
+      # Платформы образа через buildx, например linux/arm64 (Dockerfile должен уметь кросс-компиляцию).
+      # Пусто — платформа раннера (linux/amd64), как раньше
+      platforms:
+        required: false
+        type: string
+        default: ''
       build_mode:
         required: false
         type: string
@@ -112,11 +122,19 @@ jobs:
         run: |
           git submodule update --init --recursive
 
+      # Buildx нужен только для чужой платформы: обычные сборки идут как раньше
+      - name: Set up Docker Buildx
+        if: inputs.platforms != ''
+        uses: docker/setup-buildx-action@v3
+
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
         with:
           file: build/Dockerfile
           context: .
+          platforms: ${{ inputs.platforms }}
+          # Без attestation-манифеста: в образе только заказанные платформы, без записи unknown/unknown
+          provenance: false
           push: true
           tags: |
             ${{ env.REGISTRY }}/${{ inputs.image_name }}:${{ env.VERSION }}
@@ -251,7 +269,7 @@ jobs:
   # Уведомления о результате деплоя (общая джоба для обоих механизмов)
   # Запускается всегда: и при упавшем билде образа (оба деплоя skipped), и после деплоя
   notify:
-    if: always()
+    if: always() && inputs.deploy_method != 'none'
     needs: [docker-build-and-push, helmfile-deploy, ansible-deploy]
     env:
       VERSION: ${{ needs.docker-build-and-push.outputs.version }}
