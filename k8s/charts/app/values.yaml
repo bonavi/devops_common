@@ -4,6 +4,10 @@ fullnameOverride: ""
 image:
   repository: ""
   tag: ""
+  # Необязательно: sha256:… — образ закрепляется как repository:tag@digest (тянется ровно этот digest,
+  # tag — для читаемости). Новый digest меняет манифест, и helm перезапускает под, даже если тег
+  # тот же (latest). Узнать digest тега при деплое: scripts/image-digest.sh
+  digest: ""
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
