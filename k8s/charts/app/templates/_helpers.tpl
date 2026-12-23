@@ -42,18 +42,14 @@ app: {{ include "app.name" . }}
 {{- end -}}
 {{- end -}}
 
-{{/* Имя Secret из Vault — путь через дефис: infra/postgres/calories → infra-postgres-calories */}}
-{{- define "app.vaultSecretName" -}}
-{{- required "vault.secrets[].path обязателен" .path | replace "/" "-" -}}
-{{- end -}}
-
-{{/* secretRef на Secret из vault.secrets для envFrom, кроме env: false */}}
-{{- define "app.vaultEnvFrom" -}}
-{{- range (.Values.vault).secrets }}
-{{- if ne (toString .env) "false" }}
-- secretRef:
-    name: {{ include "app.vaultSecretName" . }}
-{{- end }}
+{{/* env из ключей готовых Secret: envSecrets */}}
+{{- define "app.envSecrets" -}}
+{{- range $env, $ref := .Values.envSecrets }}
+- name: {{ $env }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ required (printf "envSecrets.%s.name обязателен" $env) $ref.name }}
+      key: {{ required (printf "envSecrets.%s.key обязателен" $env) $ref.key }}
 {{- end }}
 {{- end -}}
 

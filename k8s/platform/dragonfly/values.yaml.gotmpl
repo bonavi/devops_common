@@ -1,6 +1,6 @@
 # Dragonfly — Redis-совместимое хранилище, одно на окружение, без оператора:
 # обычный Deployment на чарте app. Адрес: dragonfly.dragonfly-<env>.svc.cluster.local:6379,
-# пароль — .Values.dragonfly.password (SOPS). Данные не сохраняются между рестартами:
+# пароль — .Values.dragonfly.password (SOPS) или Vault infra/dragonfly (cluster.features.vaultSecrets). Данные не сохраняются между рестартами:
 # подходит для кэша и очередей, не для хранения.
 # Проект задаёт ресурсы, число потоков и флаги клиентов в config/dragonfly/values.yaml.gotmpl.
 image:
@@ -50,5 +50,10 @@ readinessProbe:
   timeoutSeconds: 3
 
 # Dragonfly читает флаги из переменных DFLY_<флаг>
+{{- if (.Values.cluster | get "features" dict | get "vaultSecrets" false) }}
+envSecrets:
+  DFLY_requirepass: { name: infra-dragonfly, key: password }
+{{- else }}
 secretEnv:
   DFLY_requirepass: {{ .Values.dragonfly.password | quote }}
+{{- end }}

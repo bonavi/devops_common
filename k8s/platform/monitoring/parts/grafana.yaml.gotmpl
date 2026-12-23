@@ -2,10 +2,21 @@
 # Grafana — дашборды и визуализация
 # ============================================================
 grafana:
+{{- if (.Values.cluster | get "features" dict | get "vaultSecrets" false) }}
+  # Vault: infra/grafana и infra/postgres/grafana, Secret — из релиза vault-secrets
+  admin:
+    existingSecret: infra-grafana
+    userKey: admin_user
+    passwordKey: admin_password
+  envValueFrom:
+    GF_DATABASE_PASSWORD:
+      secretKeyRef: { name: infra-postgres-grafana, key: password }
+{{- else }}
   adminPassword: {{ .Values.grafana.adminPassword }}
 
   env:
     GF_DATABASE_PASSWORD: {{ .Values.pgsql.users.grafana.password }}
+{{- end }}
 
   grafana.ini:
     dashboards:

@@ -1,3 +1,75 @@
+{{- $vault := .Values.cluster | get "features" dict | get "vaultSecrets" false }}
+{{- if $vault }}
+{{- /* Пользователи — postgres_init.users: имя → {} или { extensions: [...] }.
+       Пароли — Vault infra/postgres/<имя>, ключ password; в SQL попадают через \getenv. Пароль в базе при каждом деплое
+       приводится к Vault, поэтому смена: новое значение в Vault → деплой postgres-init → рестарт сервиса */}}
+{{- $ns := printf "postgres-%s" .Environment.Name }}
+{{- $users := .Values.postgres_init.users }}
+resources:
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: postgres-init-scripts
+    data:
+      init.sql: |
+        \set ON_ERROR_STOP on
+        {{- range $name, $u := $users }}
+
+        \getenv password PASSWORD_{{ $name }}
+        SELECT 'CREATE ROLE "{{ $name }}" LOGIN'
+          WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{{ $name }}')\gexec
+        ALTER ROLE "{{ $name }}" WITH LOGIN PASSWORD :'password';
+        SELECT 'CREATE DATABASE "{{ $name }}" OWNER "{{ $name }}"'
+          WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '{{ $name }}')\gexec
+        {{- with $u | get "extensions" list }}
+        -- Расширения создаёт суперпользователь: владельцу базы прав на это не хватает
+        \c "{{ $name }}"
+        {{- range . }}
+        CREATE EXTENSION IF NOT EXISTS {{ . }} CASCADE;
+        {{- end }}
+        {{- end }}
+        {{- end }}
+
+  - apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: postgres-init-job
+      annotations:
+        helm.sh/hook: post-install,post-upgrade
+        helm.sh/hook-delete-policy: before-hook-creation
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: init
+              image: postgres:16
+              env:
+                # Secret суперпользователя создаёт релиз postgres
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: infra-postgres-postgres, key: password }
+                {{- range $name, $u := $users }}
+                - name: PASSWORD_{{ $name }}
+                  valueFrom:
+                    secretKeyRef: { name: infra-postgres-{{ $name }}, key: password }
+                {{- end }}
+              command:
+                - bash
+                - -c
+                - |
+                  set -euo pipefail
+                  # Пустой пароль не пишем: ALTER ROLE с ним молча закрыл бы вход
+                  for v in ${!PASSWORD_@}; do [ -n "${!v}" ] || { echo "пустой $v"; exit 1; }; done
+                  psql -h postgres-postgresql.{{ $ns }}.svc.cluster.local -U postgres -f /scripts/init.sql
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+          volumes:
+            - name: scripts
+              configMap:
+                name: postgres-init-scripts
+{{- else }}
 resources:
   - apiVersion: v1
     kind: Secret
@@ -61,3 +133,4 @@ resources:
                 items:
                   - key: init.sql
                     path: init.sql
+{{- end }}

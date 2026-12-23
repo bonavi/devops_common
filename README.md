@@ -218,3 +218,21 @@ releases:
 | `pgsql.users.postgres.password`, `pgsql.users.grafana.password` | postgres, postgres-init, monitoring (Grafana) |
 | `grafana.adminPassword` | monitoring |
 | `alertmanager.{telegram_token,telegram_chat_id,telegram_topic_id}` | monitoring (Alertmanager) |
+
+## Секреты платформы из Vault
+
+По умолчанию платформа (`k8s/platform`) берёт пароли из SOPS. С `cluster.features.vaultSecrets: true` в values
+окружения postgres, postgres-init, dragonfly и monitoring читают готовые Secret. Их создаёт чарт
+`k8s/charts/vault-secrets` через Vault Secrets Operator: проект перечисляет в нём пути по namespace. Нужны роли
+`k8s-<namespace>` в Vault и список `postgres_init.users`. Имя Secret — путь через дефис.
+
+| Путь в `secret/` | Ключи | Релиз |
+|---|---|---|
+| `infra/postgres/postgres` | `password` | postgres |
+| `infra/postgres/<пользователь>` | `password` | postgres-init, у grafana ещё monitoring |
+| `infra/dragonfly` | `password` | dragonfly |
+| `infra/grafana` | `admin_user`, `admin_password` | monitoring |
+| `infra/alertmanager` | `telegram_token` | monitoring |
+
+Вместо registry-credentials — путь в `registries` чарта: `imagePullSecrets: [{name: infra-registry-ghcr}]`.
+Сервисы на чарте `app` берут ключи Secret через `envSecrets`.
