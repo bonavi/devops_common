@@ -90,7 +90,8 @@ spec:
           readinessProbe:
             {{- include "app.probe" .Values.readinessProbe | nindent 12 }}
           {{- end }}
-          {{- if or .Values.envs .Values.secretEnv .Values.extraEnvFrom }}
+          {{- $vaultEnvFrom := include "app.vaultEnvFrom" . | trim }}
+          {{- if or .Values.envs .Values.secretEnv $vaultEnvFrom .Values.extraEnvFrom }}
           envFrom:
             {{- if .Values.envs }}
             - configMapRef:
@@ -99,6 +100,9 @@ spec:
             {{- if .Values.secretEnv }}
             - secretRef:
                 name: {{ include "app.fullname" . }}
+            {{- end }}
+            {{- with $vaultEnvFrom }}
+            {{- . | nindent 12 }}
             {{- end }}
             {{- with .Values.extraEnvFrom }}
             {{- toYaml . | nindent 12 }}
