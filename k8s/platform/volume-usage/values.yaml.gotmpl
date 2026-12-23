@@ -68,7 +68,10 @@ resources:
                   cpu: 5m
                   memory: 16Mi
                 limits:
-                  cpu: 200m
+                  # du раз в 5 минут занимает ядро на несколько секунд, в среднем ~2%.
+                  # При 200m он упирался в квоту (CPUThrottlingHigh). Соседям не мешает:
+                  # nice 19 и маленький request
+                  cpu: "1"
                   memory: 64Mi
               volumeMounts:
                 - name: storage
