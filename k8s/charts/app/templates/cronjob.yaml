@@ -64,7 +64,8 @@ spec:
               args:
                 {{- toYaml . | nindent 16 }}
               {{- end }}
-              {{- if or $root.Values.envs $root.Values.secretEnv }}
+              {{- $vaultEnvFrom := include "app.vaultEnvFrom" $root | trim }}
+              {{- if or $root.Values.envs $root.Values.secretEnv $vaultEnvFrom }}
               envFrom:
                 {{- if $root.Values.envs }}
                 - configMapRef:
@@ -73,6 +74,9 @@ spec:
                 {{- if $root.Values.secretEnv }}
                 - secretRef:
                     name: {{ $fullName }}
+                {{- end }}
+                {{- with $vaultEnvFrom }}
+                {{- . | nindent 16 }}
                 {{- end }}
               {{- end }}
               {{- with $job.resources }}
