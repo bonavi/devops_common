@@ -1,0 +1,23 @@
+# Секреты из HashiCorp Vault через Vault Secrets Operator (VSO): какие пути в каких namespace нужны.
+# Каждый путь становится обычным Secret со всеми своими ключами, имя — путь через дефис:
+# infra/postgres/myapp → infra-postgres-myapp. Сервисы ссылаются на Secret по имени.
+# В каждом namespace VSO входит в Vault под ServiceAccount vault-secrets с ролью k8s-<namespace>:
+# роли описываются на стороне Vault. Сами namespace должны существовать.
+namespaces: {}
+  # prod:
+  #   - infra/postgres/myapp
+  #   - infra/registry/ghcr
+
+# Пути с логином и паролем registry (ключи username, password) → адрес registry.
+# Такой Secret получает тип dockerconfigjson, для imagePullSecrets
+registries: {}
+  # infra/registry/ghcr: ghcr.io
+
+# Метки на готовый Secret: путь → метки. Нужны тем, кто ищет Secret по метке (Argo CD)
+labels: {}
+  # infra/argocd/repos/devops:
+  #   argocd.argoproj.io/secret-type: repository
+
+authMount: kubernetes
+mount: secret
+refreshAfter: 60s

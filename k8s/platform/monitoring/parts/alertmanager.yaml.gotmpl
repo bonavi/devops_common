@@ -1,8 +1,15 @@
 # ============================================================
 # Alertmanager — маршрутизация и отправка алертов
 # ============================================================
+{{- $vault := .Values.cluster | get "features" dict | get "vaultSecrets" false }}
 alertmanager:
   enabled: true
+{{- if $vault }}
+
+  # Токен бота — Vault infra/alertmanager, файлом
+  alertmanagerSpec:
+    secrets: [infra-alertmanager]
+{{- end }}
 
   # Шаблоны сообщений, которые монтируются в /etc/alertmanager/config/*.tmpl
   # и затем используются в receivers через директиву message.
@@ -57,7 +64,11 @@ alertmanager:
     # chat_id — отдельный канал для алертов
     - name: 'default-receiver'
       telegram_configs:
+        {{- if $vault }}
+        - bot_token_file: /etc/alertmanager/secrets/infra-alertmanager/telegram_token
+        {{- else }}
         - bot_token: {{ .Values.alertmanager.telegram_token }}
+        {{- end }}
           chat_id: {{ .Values.alertmanager.telegram_chat_id }}
           message_thread_id: {{ .Values.alertmanager.telegram_topic_id }}
           api_url: 'https://api.telegram.org'

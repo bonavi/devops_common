@@ -1,0 +1,5 @@
+apiVersion: v2
+name: vault-secrets
+description: Kubernetes Secrets from HashiCorp Vault via Vault Secrets Operator
+type: application
+version: 1.0.0

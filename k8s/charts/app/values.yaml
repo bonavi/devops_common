@@ -109,25 +109,12 @@ readinessProbe:
 
 envs: {}
 secretEnv: {}
+# Переменные из ключей готовых Secret (например, из чарта vault-secrets): Deployment, CronJob и migrations.
+# Migrations до первой установки: Secret должен уже существовать
+envSecrets: {}
+  # PGSQL_PASSWORD: { name: infra-postgres-myapp, key: password }
 extraEnv: []
 extraEnvFrom: []
-
-# Секреты из HashiCorp Vault через Vault Secrets Operator (нужен в кластере). VSO входит в Vault под
-# ServiceAccount <fullname>-vault и создает обычный Secret, имя — путь через дефис. Пусто — ничего не создается.
-# Права роли описываются на стороне Vault. С migrations Secret должен существовать до первой установки:
-# job миграций идет раньше, чем VSO его создаст.
-vault:
-  role: "" # по умолчанию k8s-<fullname>
-  authMount: kubernetes
-  mount: secret
-  refreshAfter: 60s
-  secrets: []
-    # - path: myapp/server       # Secret myapp-server, все ключи пути как есть
-    # - path: infra/postgres/myapp
-    #   keys:                    # только эти ключи: имя в Secret → ключ в Vault
-    #     PGSQL_PASSWORD: password
-    #   env: false               # не подключать через envFrom (например, для volumes)
-    #   restart: true            # перезапускать Deployment при смене значения
 
 extraConfigMaps: {}
 

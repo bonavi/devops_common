@@ -1,5 +1,14 @@
+{{- $vault := .Values.cluster | get "features" dict | get "vaultSecrets" false }}
+{{- if $vault }}
+# Secret infra-postgres-postgres — из релиза vault-secrets. В существующей базе он сам не меняется: только ALTER ROLE
+auth:
+  existingSecret: infra-postgres-postgres
+  secretKeys:
+    adminPasswordKey: password
+{{- else }}
 auth:
   postgresPassword: {{ .Values.pgsql.users.postgres.password }}
+{{- end }}
 
 primary:
   resources:
