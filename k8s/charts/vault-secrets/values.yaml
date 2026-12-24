@@ -13,6 +13,11 @@ namespaces: {}
 registries: {}
   # infra/registry/ghcr: ghcr.io
 
+# Метки на готовый Secret: путь → метки. Нужны тем, кто ищет Secret по метке (Argo CD)
+labels: {}
+  # infra/argocd/repos/devops:
+  #   argocd.argoproj.io/secret-type: repository
+
 authMount: kubernetes
 mount: secret
 refreshAfter: 60s
