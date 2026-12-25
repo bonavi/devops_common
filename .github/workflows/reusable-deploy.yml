@@ -15,7 +15,9 @@ on:
         required: false
         type: string
         default: ''
-      # Механизм деплоя: helmfile (k8s), ansible (docker compose на серверах)
+      # Механизм деплоя: helmfile (k8s), ansible (docker compose на серверах),
+      # argocd — записать версию в devops-репозиторий, выкатит Argo CD (нужны vault_argocd_*). Меняются все строки
+      # с пометкой «# ci:<владелец>/<репозиторий сервиса>» в k8s/argocd/apps,
       # или none — только собрать и запушить образ, выкатка руками (без деплоя и уведомлений)
       deploy_method:
         required: false
@@ -62,6 +64,16 @@ on:
       # Конфиг WireGuard (ключ WG_CONFIG) — если kube-apiserver доступен только через VPN.
       # Пусто — без VPN
       vault_wireguard_secret:
+        required: false
+        type: string
+        default: ''
+
+      # Для deploy_method: argocd. Роль Vault и путь к deploy key с правом записи в devops_repository (ключ SSH_KEY)
+      vault_argocd_role:
+        required: false
+        type: string
+        default: ''
+      vault_argocd_secret:
         required: false
         type: string
         default: ''
@@ -226,6 +238,63 @@ jobs:
         run: |
           make ${{ inputs.make_command }}
 
+  # Деплой через Argo CD: коммит с версией в devops-репозиторий, доступ к кластеру не нужен
+  argocd-deploy:
+    if: inputs.deploy_method == 'argocd'
+    needs: docker-build-and-push
+    runs-on: ubuntu-latest
+    # Коммиты из одного репозитория — по очереди
+    concurrency:
+      group: argocd-deploy-${{ github.repository }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Import deploy key from Vault
+        id: vault
+        uses: hashicorp/vault-action@v3
+        with:
+          url: ${{ env.VAULT_ADDR }}
+          method: jwt
+          role: ${{ inputs.vault_argocd_role }}
+          jwtGithubAudience: https://github.com/${{ github.repository_owner }}
+          exportEnv: false
+          secrets: |
+            secret/data/${{ inputs.vault_argocd_secret }} SSH_KEY
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.devops_repository }}
+          ref: main
+          ssh-key: ${{ steps.vault.outputs.SSH_KEY }}
+
+      - name: Commit version
+        env:
+          VERSION: ${{ needs.docker-build-and-push.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "Не версия: $VERSION"; exit 1; }
+
+          # Версия стоит в конце строки перед пометкой: «tag: v1.2.3 # ci:владелец/репозиторий»
+          mark="# ci:${GITHUB_REPOSITORY//./\\.}\$"
+          files="$(grep -rlE "[^ :]+ +$mark" k8s/argocd/apps)" || { echo "Нет пометки ci:$GITHUB_REPOSITORY в k8s/argocd/apps"; exit 1; }
+          echo "$files" | while read -r file; do
+            sed -i -E "s|[^ :]+( +$mark)|$VERSION\1|" "$file"
+          done
+          if git diff --quiet; then echo "Версия $VERSION уже в main"; exit 0; fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "${GITHUB_REPOSITORY#*/} $VERSION" -m "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          # В main мог успеть кто-то ещё
+          for i in 1 2 3 4 5; do
+            git push -q origin HEAD:main && exit 0
+            sleep $((i * 2))
+            git fetch -q --deepen=50 origin main
+            git rebase -q FETCH_HEAD
+          done
+          echo "Не удалось запушить версию"; exit 1
+
   # Деплой через Ansible (docker compose на серверах)
   ansible-deploy:
     if: inputs.deploy_method == 'ansible'
@@ -269,7 +338,7 @@ jobs:
   # Уведомления о результате деплоя (общая джоба для обоих механизмов)
   # Запускается всегда: и при упавшем билде образа (оба деплоя skipped), и после деплоя
   notify:
-    if: always() && inputs.deploy_method != 'none'
+    if: always() && inputs.deploy_method != 'none' && inputs.deploy_method != 'argocd'
     needs: [docker-build-and-push, helmfile-deploy, ansible-deploy]
     env:
       VERSION: ${{ needs.docker-build-and-push.outputs.version }}
