@@ -77,6 +77,34 @@ kube-prometheus-stack:
   kubeProxy:
     enabled: false
 
+  # k3s — один процесс: и kubelet, и API-сервер отдают одни и те же метрики, это 80% всех рядов Prometheus.
+  # Каждому источнику оставляем своё: правила и дашборды берут kubelet_* из job=kubelet, apiserver_* — из job=apiserver
+  kubelet:
+    serviceMonitor:
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          action: keep
+          regex: (kubelet|volume_manager|storage_operation|csi_operations|rest_client|process|go|kubernetes_build)_.+
+        # Как в чарте по умолчанию
+        - sourceLabels: [__name__, le]
+          action: drop
+          regex: (csi_operations|storage_operation_duration)_seconds_bucket;(0.25|2.5|15|25|120|600)(\.0)?
+
+  kubeApiServer:
+    serviceMonitor:
+      metricRelabelings:
+        # Как в чарте по умолчанию
+        - sourceLabels: [__name__, le]
+          action: drop
+          regex: (etcd_request|apiserver_request_slo|apiserver_request_sli|apiserver_request)_duration_seconds_bucket;(0\.15|0\.2|0\.3|0\.35|0\.4|0\.45|0\.6|0\.7|0\.8|0\.9|1\.25|1\.5|1\.75|2|3|3\.5|4|4\.5|6|7|8|9|15|20|40|45|50)(\.0)?
+        - sourceLabels: [__name__]
+          action: drop
+          regex: (kubelet|volume_manager|storage_operation|csi_operations)_.+
+        # Большие гистограммы, которых нет ни в алертах, ни в дашбордах. Их _sum и _count остаются
+        - sourceLabels: [__name__]
+          action: drop
+          regex: (apiserver_(request_duration_seconds|request_body_size_bytes|response_sizes|watch_.+|admission_.+)|etcd_request_duration_seconds|scheduler_.+|kine_.+|workqueue_work_duration_seconds)_bucket
+
   prometheus:
     prometheusSpec:
       # Хранить метрики 14 дней
