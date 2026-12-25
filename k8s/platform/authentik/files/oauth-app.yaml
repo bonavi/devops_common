@@ -1,0 +1,101 @@
+{{- /* Блюпринт одного приложения. .Values — это запись приложения из списка apps, описание полей — в values.yaml.
+       Вызывается из templates/blueprints.yaml.
+
+       Как читать объект:
+         model        тип объекта в Authentik
+         id           метка внутри этого файла, на неё ссылается !KeyOf
+         identifiers  по каким полям искать объект; не найден — будет создан
+         attrs        какие значения ему выставить
+       Ссылки: !KeyOf — объект из этого файла, !Find — объект, который уже есть в Authentik,
+       !Env — переменная окружения worker */ -}}
+version: 1
+metadata:
+  name: homeLab - {{ .Values.slug }} # имя в админке: Admin → Blueprints
+entries:
+  # Зависимость: сначала применить стандартный блюпринт Authentik с потоком согласия,
+  # на этот поток ниже ссылается authorization_flow. Сама запись ничего не создаёт
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - Provider authorization flow (implicit consent)
+      required: true # блюпринта нет — ошибка, а не пропуск
+
+  # Группа: кому можно войти в приложение. Людей добавляем в админке
+  - model: authentik_core.group
+    id: {{ .Values.slug }}-group
+    identifiers:
+      name: {{ .Values.group }}
+
+  # Провайдер: правила OAuth — кто клиент, куда вернуть человека, какие токены выдать
+  - model: authentik_providers_oauth2.oauth2provider
+    id: {{ .Values.slug }}-provider
+    identifiers:
+      name: {{ .Values.slug }}
+    attrs:
+      # Клиент: чем приложение представляется Authentik
+      client_id: {{ .Values.client_id }}
+      client_type: {{ .Values.client_type }} # public — без секрета, confidential — с секретом
+      {{- if hasKey .Values "client_secret" }}
+      client_secret: !Env {{ .Values.client_secret.env }} # значение — в Secret client_secret.secret
+      {{- end }}
+      # Как получить токен: войти через браузер или обновить старый по refresh-токену.
+      # Пустой список — authorize отклоняет любой вход
+      grant_types: [authorization_code, refresh_token]
+
+      # Потоки: какие экраны видит человек
+      # Вход: сразу вернуть в приложение, не спрашивая «разрешить доступ?»
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      # Выход из приложения
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+
+      # Ключ, которым Authentik подписывает токены. Приложение проверяет подпись по открытой части (JWKS)
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+
+      # Куда можно вернуть человека после входа. Другие адреса Authentik отклонит
+      redirect_uris:
+        {{- range .Values.redirects }}
+        - matching_mode: {{ .mode }}
+          url: {{ .url | squote }}
+        {{- end }}
+
+      # Что написано в токене
+      # iss (кто выдал) свой у каждого приложения: https://auth.bonavii.com/application/o/<slug>/
+      issuer_mode: per_provider
+      # sub (кто вошёл) — постоянный хеш пользователя. НЕ МЕНЯТЬ: сервер Calories заводит людей по sub,
+      # после смены режима все уже вошедшие станут для него новыми
+      sub_mode: hashed_user_id
+
+      # Сроки
+      access_code_validity: minutes=1 # одноразовый код из браузера: обменять на токены
+      access_token_validity: minutes=10 # токен для запросов
+      refresh_token_validity: days={{ .Values.refresh_days }} # токен для обновления: сколько не просить войти заново
+
+      # Scopes: какие данные о человеке может запросить приложение
+      property_mappings:
+        {{- range .Values.scopes }}
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-{{ . }}]]
+        {{- end }}
+
+  # Приложение: плитка на странице Authentik, связана с провайдером выше
+  - model: authentik_core.application
+    id: {{ .Values.slug }}-app
+    identifiers:
+      slug: {{ .Values.slug }} # часть адреса: /application/o/<slug>/
+    attrs:
+      name: {{ .Values.name }}
+      provider: !KeyOf {{ .Values.slug }}-provider
+      {{- if hasKey .Values "launch_url" }}
+      meta_launch_url: {{ .Values.launch_url }} # куда ведёт плитка
+      {{- end }}
+      {{- if hasKey .Values "icon" }}
+      icon: {{ .Values.icon | quote }}
+      {{- end }}
+      policy_engine_mode: any # правил доступа несколько — достаточно пройти одно
+
+  # Доступ: пускать в приложение только эту группу. Без привязки вошёл бы любой пользователь Authentik
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf {{ .Values.slug }}-app # куда пускаем
+      order: 0
+    attrs:
+      group: !KeyOf {{ .Values.slug }}-group # кого пускаем

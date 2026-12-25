@@ -1,0 +1,10 @@
+apiVersion: v2
+name: authentik
+description: Authentik — SSO и OAuth 2.1 / OIDC сервер, общая настройка для всех кластеров
+type: application
+version: 1.0.0
+dependencies:
+  - name: authentik
+    # Мажорные версии меняют схему БД — версия закреплена. После смены — helm dependency update
+    version: 2026.8.7
+    repository: https://charts.goauthentik.io
