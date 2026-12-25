@@ -1,0 +1,40 @@
+# Вход: passkey без пароля ИЛИ пароль + второй фактор (TOTP или passkey).
+# Достраивает стандартный поток default-authentication-flow: он уже пропускает пароль и MFA
+# после входа по passkey (политики *-optional в стандартном blueprint)
+version: 1
+metadata:
+  name: homeLab - Вход
+entries:
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - Authentication flow
+      required: true
+
+  # Passkey из автозаполнения браузера на шаге логина
+  - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
+    id: passkey-login
+    identifiers:
+      name: homelab-passkey-login
+    attrs:
+      device_classes: [webauthn]
+      not_configured_action: deny
+      webauthn_user_verification: required
+
+  - model: authentik_stages_identification.identificationstage
+    identifiers:
+      name: default-authentication-identification
+    attrs:
+      user_fields: [username, email]
+      webauthn_stage: !KeyOf passkey-login
+
+  # После пароля второй фактор обязателен: TOTP или passkey. Если ни одного нет — предложит завести
+  - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
+    identifiers:
+      name: default-authentication-mfa-validation
+    attrs:
+      device_classes: [totp, webauthn, static]
+      not_configured_action: configure
+      configuration_stages:
+        - !Find [authentik_stages_authenticator_totp.authenticatortotpstage, [name, default-authenticator-totp-setup]]
+        - !Find [authentik_stages_authenticator_webauthn.authenticatorwebauthnstage, [name, default-authenticator-webauthn-setup]]

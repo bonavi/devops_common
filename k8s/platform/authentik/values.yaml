@@ -1,0 +1,85 @@
+# Общая настройка для всех кластеров. Кластер задаёт:
+#   apps                            приложения со входом через Authentik
+#   authentik.server.ingress        hosts и tls: чарт не умеет собирать адрес из global.domain
+#   authentik.worker.env            секреты клиентов из apps
+#   authentik.{server,worker}.resources
+# Что создаётся в Authentik на каждое приложение — files/oauth-app.yaml, вход — files/login.yaml
+#
+# Секреты — из Vault (релиз vault-secrets), namespace authentik: infra-authentik-server, infra-postgres-authentik.
+# Новое значение подхватывается после рестарта: kubectl -n authentik rollout restart deploy
+# Восстановление доступа без почты: kubectl -n authentik exec deploy/authentik-worker -- ak create_recovery_key 1 <логин>
+
+# Приложения со входом через Authentik. Новое приложение — новая запись в списке.
+#
+# Одна запись — это values для шаблона files/oauth-app.yaml, как values.yaml в Helm:
+# поле slug здесь — это .Values.slug в шаблоне. Имена ниже записаны целиком, их можно искать по репозиторию.
+#
+# Поля:
+#   slug           имя в адресах Authentik (/application/o/<slug>/), имя провайдера и файла блюпринта.
+#                  После переименования старый блюпринт «homeLab - <slug>» удалить в админке руками
+#   name           название на плитке
+#   client_id      с каким client_id приходит приложение, то же значение — в его настройках
+#   client_type    public (PKCE, без секрета) | confidential
+#   client_secret  только confidential, само значение — не сюда:
+#     secret       имя Secret (релиз vault-secrets), ключ внутри — client_secret
+#     env          переменная worker, из которой секрет читает блюпринт (!Env). В ConfigMap его нет.
+#                  Её же добавить в authentik.worker.env кластера, без неё сборка остановится
+#                  После смены секрета — рестарт worker и нажать Apply у «homeLab - <slug>» в Admin → Blueprints:
+#                  файл не изменился, сам он не применится
+#   group          кому можно войти. Группа создаётся сама, людей в неё добавляем в админке
+#   redirects      куда возвращать после входа: mode (strict | regex) и url
+#   scopes         какие данные отдаём приложению
+#   refresh_days   сколько дней не просить войти заново
+#   launch_url     необязательно: адрес плитки. Без веб-адреса плитки не будет, поэтому у приложений
+#                  без веб-интерфейса здесь репозиторий на GitHub
+#   icon           необязательно: URL или Font Awesome (fa://fa-<имя>)
+apps: []
+
+authentik:
+  authentik:
+    log_level: info
+    error_reporting:
+      enabled: false
+    postgresql:
+      host: postgres-postgresql.postgres-prod.svc.cluster.local
+      name: authentik
+      user: authentik
+
+  global:
+    env:
+      # Один процесс web (по умолчанию 2), worker и так один
+      - name: AUTHENTIK_WEB__WORKERS
+        value: "1"
+      # Первый вход: пользователь akadmin. После заведения своего пользователя akadmin отключить
+      - name: AUTHENTIK_BOOTSTRAP_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: infra-authentik-server
+            key: bootstrap_password
+      - name: AUTHENTIK_SECRET_KEY
+        valueFrom:
+          secretKeyRef:
+            name: infra-authentik-server
+            key: secret_key
+      - name: AUTHENTIK_POSTGRESQL__PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: infra-postgres-authentik
+            key: password
+
+  server:
+    ingress:
+      enabled: true
+      ingressClassName: nginx
+      annotations:
+        nginx.ingress.kubernetes.io/limit-rps: "20"
+    metrics:
+      enabled: true
+      serviceMonitor:
+        enabled: true
+        labels:
+          release: monitoring
+
+  blueprints:
+    configMaps:
+      - authentik-blueprints # templates/blueprints.yaml

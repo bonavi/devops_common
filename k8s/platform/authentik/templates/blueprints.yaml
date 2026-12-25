@@ -1,0 +1,21 @@
+{{- /* Секрет клиента блюпринт читает из переменной worker: забытая переменная дала бы пустой секрет */}}
+{{- $env := list }}
+{{- range .Values.authentik.worker.env }}{{ $env = append $env .name }}{{ end }}
+{{- $app := .Files.Get "files/oauth-app.yaml" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authentik-blueprints
+  namespace: {{ .Release.Namespace }}
+data:
+  login.yaml: |
+    {{- .Files.Get "files/login.yaml" | nindent 4 }}
+  {{- range .Values.apps }}
+  {{- if hasKey . "client_secret" }}
+  {{- if not (has .client_secret.env $env) }}
+  {{- fail (printf "apps: %s — добавь переменную %s в authentik.worker.env" .slug .client_secret.env) }}
+  {{- end }}
+  {{- end }}
+  {{ .slug }}.yaml: |
+    {{- tpl $app (dict "Values" . "Template" $.Template) | trim | nindent 4 }}
+  {{- end }}
