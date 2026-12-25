@@ -6,6 +6,7 @@
 # Настройка подключается сама по имени релиза:
 #   база    — common/k8s/platform/<релиз>/values.yaml.gotmpl (+ values-<env>.yaml.gotmpl)
 #   проект  — config/<релиз>/values.yaml.gotmpl (+ values-<env>.yaml.gotmpl)
+#             другая папка вместо config — cluster.configDir в cluster.yaml проекта
 # Все файлы необязательны. Параметры кластера — .Values.cluster.* из cluster.yaml проекта.
 # Пути values считаются от каталога k8s/ проекта.
 
@@ -46,8 +47,8 @@ templates:
     values:
       - "../common/k8s/platform/{{ .Release.Name }}/values.yaml.gotmpl"
       - "../common/k8s/platform/{{ .Release.Name }}/values-{{ .Environment.Name }}.yaml.gotmpl"
-      - "config/{{ .Release.Name }}/values.yaml.gotmpl"
-      - "config/{{ .Release.Name }}/values-{{ .Environment.Name }}.yaml.gotmpl"
+      - '{{ .Values | get "cluster.configDir" "config" }}/{{ .Release.Name }}/values.yaml.gotmpl'
+      - '{{ .Values | get "cluster.configDir" "config" }}/{{ .Release.Name }}/values-{{ .Environment.Name }}.yaml.gotmpl'
 
   # Релиз на каждое окружение (prod/dev): namespace = <релиз>-<окружение>, настройка как у platform
   prod_dev:
@@ -57,8 +58,8 @@ templates:
     values:
       - "../common/k8s/platform/{{ .Release.Name }}/values.yaml.gotmpl"
       - "../common/k8s/platform/{{ .Release.Name }}/values-{{ .Environment.Name }}.yaml.gotmpl"
-      - "config/{{ .Release.Name }}/values.yaml.gotmpl"
-      - "config/{{ .Release.Name }}/values-{{ .Environment.Name }}.yaml.gotmpl"
+      - '{{ .Values | get "cluster.configDir" "config" }}/{{ .Release.Name }}/values.yaml.gotmpl'
+      - '{{ .Values | get "cluster.configDir" "config" }}/{{ .Release.Name }}/values-{{ .Environment.Name }}.yaml.gotmpl'
 
   # Сервис проекта на чарте app (go-server, envoy и др.): namespace = окружение
   chart:
@@ -66,5 +67,5 @@ templates:
     createNamespace: true
     missingFileHandler: Warn
     values:
-      - "config/{{ .Release.Name }}/values.yaml.gotmpl"
-      - "config/{{ .Release.Name }}/values-{{ .Environment.Name }}.yaml.gotmpl"
+      - '{{ .Values | get "cluster.configDir" "config" }}/{{ .Release.Name }}/values.yaml.gotmpl'
+      - '{{ .Values | get "cluster.configDir" "config" }}/{{ .Release.Name }}/values-{{ .Environment.Name }}.yaml.gotmpl'
