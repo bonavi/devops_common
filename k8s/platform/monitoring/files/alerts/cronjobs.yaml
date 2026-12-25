@@ -1,0 +1,36 @@
+groups:
+- name: cronjobs
+  rules:
+
+  # CronJob не завершался успешно дольше 25 часов, хотя запускался после последнего успеха.
+  # Порог от времени, а не от расписания, поэтому редкие джобы (restic check раз в неделю,
+  # check-data раз в месяц) отсекает второе условие: их последний запуск и был успешным.
+  # Разовые suspended-джобы (init) не алертят вовсе. kube_cronjob_status_* — поля самого
+  # CronJob, не зависят от ttlSecondsAfterFinished джоб.
+  - alert: CronJobNoSuccessfulRun
+    expr: |
+      (time() - kube_cronjob_status_last_successful_time > 25 * 3600)
+      and on (namespace, cronjob)
+      (kube_cronjob_status_last_schedule_time > kube_cronjob_status_last_successful_time + 3600)
+      and on (namespace, cronjob)
+      (kube_cronjob_spec_suspend == 0)
+    for: 10m
+    labels:
+      severity: Critical
+    annotations:
+      summary: "CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} has no successful run for > 25h"
+      description: "Запуски после последнего успеха (больше суток назад) не завершились успешно. Проверь логи джоб, PodDisruptionBudget и события в namespace."
+
+  # CronJob тихо не запускается: время следующего запуска прошло больше часа назад
+  # (нет нод, контроллер, startingDeadlineSeconds). Suspended не считаем — это намеренно.
+  - alert: CronJobNotScheduled
+    expr: |
+      (time() - kube_cronjob_next_schedule_time > 3600)
+      and on (namespace, cronjob)
+      (kube_cronjob_spec_suspend == 0)
+    for: 10m
+    labels:
+      severity: Critical
+    annotations:
+      summary: "CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} missed its schedule by > 1h"
+      description: "Плановый запуск не состоялся больше часа. Проверь события CronJob и kube-controller-manager."

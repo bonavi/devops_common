@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-root-dashboards
+  namespace: {{ .Release.Namespace }}
+  labels:
+    grafana_dashboard: "1"
+data:
+  {{- range $path, $_ := .Files.Glob "*.json" }}
+  {{ base $path }}: {{ $.Files.Get $path | trimSuffix "\n" | toJson }}
+  {{- end }}

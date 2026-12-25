@@ -1,0 +1,32 @@
+{{ define "telegram.text" }}
+{{ $length := len .GroupLabels -}} {{ if ne $length 0 }}
+<b>Grouped for:</b>
+{{ range $key,$val := .GroupLabels -}}
+    {{$key}} = <code>{{$val}}</code>
+{{ end -}}
+{{ end -}}
+{{if eq .Status "firing"}}
+Status: <b>{{.Status | toUpper}} 🔥</b>
+{{end -}}
+{{if eq .Status "resolved"}}
+Status: <b>{{.Status | toUpper}} ✅</b>
+{{end }}
+<b>Active Alert List:</b>
+{{- range $val := .Alerts }}
+  {{$alertname := index $val.Labels "alertname" -}}
+  Alert: {{ $alertname }}
+  {{$severity := index $val.Labels "severity" -}}
+  {{if eq $severity "Warning" -}}
+  Severity: {{$severity}} ⚠️
+  {{else if eq $severity "Critical" -}}
+  Severity: {{$severity}} 🚨
+  {{else -}}
+  Severity: {{$severity}}
+  {{ end -}}
+  {{ range $key, $value := $val.Annotations -}}
+  {{ if and (and (ne $key "name") (ne $key "value")) (ne $key "measureUnit") }}
+  {{$key}}: {{$value}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}

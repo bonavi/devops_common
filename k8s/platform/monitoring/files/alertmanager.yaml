@@ -1,0 +1,54 @@
+global:
+  # Через сколько времени алерт считается resolved, если прометей перестал его присылать
+  resolve_timeout: 5m
+
+# Подключаем все .tmpl файлы из директории конфига
+templates:
+- '/etc/alertmanager/config/*.tmpl'
+
+receivers:
+# Заглушка — алерты попавшие сюда просто игнорируются
+- name: 'null'
+
+# Основной получатель — Telegram бот
+# chat_id — отдельный канал для алертов
+- name: 'default-receiver'
+  telegram_configs:
+    - bot_token_file: /etc/alertmanager/secrets/infra-alertmanager/telegram_token
+      chat_id: {{ required "telegram.chatId — чат для алертов" .Values.telegram.chatId | int64 }}
+      message_thread_id: {{ .Values.telegram.topicId | int64 }}
+      api_url: 'https://api.telegram.org'
+      parse_mode: 'HTML'
+      message: '{{ `{{ template "telegram.text" .}}` }}'
+
+route:
+  # Алерты группируются по этим лейблам — одно сообщение на группу
+  group_by: ['alertname', 'cluster', 'service']
+  # Ждём 30 сек перед первой отправкой группы (вдруг подтянутся ещё алерты)
+  group_wait: 30s
+  # Ждём 5 мин перед отправкой новых алертов в уже существующую группу
+  group_interval: 5m
+  # Повторяем уведомление каждый час пока алерт не resolved
+  repeat_interval: 1h
+  receiver: default-receiver
+  routes:
+  # Служебный алерт kube-prometheus-stack, используется для ингибиции — глушим
+  - receiver: 'null'
+    matchers:
+      - alertname = "InfoInhibitor"
+  # Алерты с severity=info не требуют немедленного внимания — глушим
+  - match:
+      severity: 'info'
+    receiver: 'null'
+  # Watchdog — это heartbeat алерт от прометея (всегда firing) — глушим
+  - match:
+      alertname: Watchdog
+    receiver: 'null'
+
+# Если уже есть Critical алерт, не дублируем Warning по тому же поводу
+inhibit_rules:
+- source_match:
+    severity: 'critical'
+  target_match:
+    severity: 'warning'
+  equal: ['alertname', 'cluster', 'service']

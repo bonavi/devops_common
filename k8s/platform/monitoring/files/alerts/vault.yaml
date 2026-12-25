@@ -1,0 +1,13 @@
+groups:
+  - name: vault
+    rules:
+      # Readiness пода — `vault status`: запечатанный Vault не Ready. После рестарта пода unseal ручной.
+      # Сервисы работают на уже созданных Secret, но VSO не обновляет их, а CI не получает свои
+      - alert: VaultSealed
+        expr: kube_statefulset_status_replicas_ready{namespace="vault", statefulset="vault"} < 1
+        for: 2m
+        labels:
+          severity: Critical
+        annotations:
+          summary: "Vault запечатан или недоступен"
+          description: "Под vault-0 не Ready больше 2 минут. Если он запечатан: kubectl -n vault exec -it vault-0 -- vault operator unseal"
