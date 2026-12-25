@@ -1,0 +1,18 @@
+{{- /* Логи — всегда, трейсы и профили — если включены в global.features.
+       logs.json — формат v2 (вкладки) в K8s-обёртке: apiVersion dashboard.grafana.app/v2, kind, metadata.name, spec */}}
+{{- $files := list "logs.json" }}
+{{- if .Values.global.features.tracing }}{{ $files = append $files "traces.json" }}{{ end }}
+{{- if .Values.global.features.profiling }}{{ $files = append $files "profiles.json" }}{{ end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-observability-dashboards
+  namespace: {{ .Release.Namespace }}
+  labels:
+    grafana_dashboard: "1"
+  annotations:
+    grafana_folder: Observability
+data:
+  {{- range $files }}
+  {{ . }}: {{ $.Files.Get (printf "observability/%s" .) | trimSuffix "\n" | toJson }}
+  {{- end }}

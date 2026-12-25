@@ -1,0 +1,8 @@
+# Каждый *.json в этой папке — дашборд в корне Grafana, observability/ — в папке Observability.
+# Адреса сервисов — ../endpoints.yaml, подключается вместе с этим чартом
+global:
+  clusterName: ""
+  # Что стоит в кластере: от этого зависят дашборды и ссылки
+  features:
+    tracing: false
+    profiling: false

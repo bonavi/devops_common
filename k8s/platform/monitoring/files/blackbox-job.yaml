@@ -1,0 +1,13 @@
+# Доступность HTTP снаружи, цели — blackboxTargets в values
+job_name: blackbox
+metrics_path: /probe
+params:
+  module: [http_2xx]
+# Передаём target как параметр в blackbox, а запрос направляем на его svc
+relabel_configs:
+- source_labels: [__address__]
+  target_label: __param_target
+- source_labels: [__param_target]
+  target_label: instance
+- replacement: prometheus-blackbox-prometheus-blackbox-exporter.monitoring.svc.cluster.local:9115
+  target_label: __address__

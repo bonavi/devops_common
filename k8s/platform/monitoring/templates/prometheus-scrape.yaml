@@ -1,0 +1,26 @@
+{{- /* Списки Helm не склеивает, поэтому цели заданы словарями: кластер дополняет общие своими */}}
+{{- $jobs := dict }}
+{{- range $name, $job := .Values.scrapeJobs }}
+{{- if $job }}{{ $_ := set $jobs $name $job }}{{ end }}
+{{- end }}
+{{- $urls := list }}
+{{- range $name, $url := .Values.blackboxTargets }}
+{{- if $url }}{{ $urls = append $urls (tpl $url $) }}{{ end }}
+{{- end }}
+{{- if $urls }}
+{{- $blackbox := .Files.Get "files/blackbox-job.yaml" | fromYaml }}
+{{- $_ := set $blackbox "static_configs" (list (dict "targets" $urls)) }}
+{{- $_ := set $jobs "blackbox" $blackbox }}
+{{- end }}
+{{- $list := list }}
+{{- range $name, $job := $jobs }}{{ $list = append $list $job }}{{ end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: monitoring-kube-prometheus-prometheus-scrape-confg
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: kube-prometheus-stack-prometheus-scrape-confg
+    {{- include "monitoring.labels" . | nindent 4 }}
+data:
+  additional-scrape-configs.yaml: {{ toYaml $list | b64enc | quote }}

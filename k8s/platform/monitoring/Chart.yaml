@@ -1,0 +1,12 @@
+apiVersion: v2
+name: monitoring
+description: Prometheus, Alertmanager, Grafana — общая настройка для всех кластеров
+type: application
+version: 1.0.0
+# Имя релиза — monitoring: от него зависят имена Service и Secret, на которые ссылаются другие компоненты
+dependencies:
+  - name: kube-prometheus-stack
+    # 93.1.1 ссылается на prometheus-operator:v0.95.1, которого нет в registry (ImagePullBackOff на arm64,
+    # 2026-11-10). Снять закрепление, когда образ появится. После смены версии — helm dependency update
+    version: 92.21.2
+    repository: https://prometheus-community.github.io/helm-charts

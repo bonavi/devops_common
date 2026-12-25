@@ -1,0 +1,12 @@
+# Имя, которое ждёт prometheus-operator: alertmanager-<Alertmanager>
+apiVersion: v1
+kind: Secret
+metadata:
+  name: alertmanager-monitoring-kube-prometheus-alertmanager
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: kube-prometheus-stack-alertmanager
+    {{- include "monitoring.labels" . | nindent 4 }}
+data:
+  alertmanager.yaml: {{ tpl (.Files.Get "files/alertmanager.yaml") . | b64enc | quote }}
+  telegram.tmpl: {{ .Files.Get "files/telegram.tmpl" | b64enc | quote }}

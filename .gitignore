@@ -1,1 +1,4 @@
 scripts/restorePgsqlDumpInK8S/backups/
+
+# Зависимости чартов: скачиваются по Chart.lock
+k8s/platform/*/charts/

@@ -1,0 +1,13 @@
+groups:
+- name: endpoint-availability
+  rules:
+  # Алерт срабатывает если HTTP probe вернул не 2xx или endpoint недоступен.
+  # probe_success выставляется blackbox exporter: 1 = успех, 0 = провал.
+  - alert: EndpointDown
+    expr: probe_success{job=~"blackbox|blackbox-grpc"} == 0
+    for: 2m
+    labels:
+      severity: Critical
+    annotations:
+      summary: "Endpoint {{ $labels.instance }} is down"
+      description: "{{ $labels.instance }} не отвечает на HTTP запросы более 2 минут"
