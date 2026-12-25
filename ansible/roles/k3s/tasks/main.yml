@@ -80,6 +80,41 @@
   args:
     creates: /usr/local/bin/k3s
 
+# k3s_gogc — насколько процессу k3s (Go) можно вырасти между сборками мусора, % от живых данных. По умолчанию 100:
+# на 700 МБ данных ещё столько же запаса. Меньше — меньше памяти, больше CPU. Не задан — как у k3s.
+# Только эта настройка, без обновления пакетов: --tags k3s-memory
+- name: Create k3s systemd drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/k3s.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: k3s_gogc is defined
+  tags: [k3s-memory]
+
+- name: Set GOGC for k3s
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/k3s.service.d/memory.conf
+    content: |
+      # Ansible, роль k3s
+      [Service]
+      Environment=GOGC={{ k3s_gogc }}
+    owner: root
+    group: root
+    mode: '0644'
+  when: k3s_gogc is defined
+  notify: Restart k3s
+  tags: [k3s-memory]
+
+- name: Remove GOGC drop-in when k3s_gogc is not set
+  ansible.builtin.file:
+    path: /etc/systemd/system/k3s.service.d/memory.conf
+    state: absent
+  when: k3s_gogc is not defined
+  notify: Restart k3s
+  tags: [k3s-memory]
+
 - name: Wait for k3s to be ready
   shell: kubectl get nodes
   register: nodes_output
